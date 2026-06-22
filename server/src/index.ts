@@ -9,14 +9,18 @@ dotenv.config();
 
 const app = express();
 
-const allowedOrigins = [
-  'http://localhost:5173',
-  process.env.CLIENT_URL,
-].filter(Boolean) as string[];
+const allowedOrigins = (origin: string | undefined) => {
+  if (!origin) return true;
+  if (origin === 'http://localhost:5173') return true;
+  if (origin.endsWith('.vercel.app')) return true;
+  if (origin === process.env.CLIENT_URL) return true;
+  return false;
+};
+
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (allowedOrigins(origin)) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));
