@@ -2,26 +2,39 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import RestTimer from '../components/RestTimer';
-import type { Workout, WorkoutExerciseEntry, Exercise } from '../types';
 import { API_BASE } from '../lib/api';
+import type { Exercise } from '../types';
+
+interface LocalSet {
+  reps: string;
+  weight: string;
+}
+
+interface LocalExercise {
+  exerciseId: string;
+  name: string;
+  equipment: string | null;
+  primaryMuscles: string[];
+  sets: LocalSet[];
+}
 
 export default function ActiveWorkout() {
-  const [workout, setWorkout] = useState<Workout | null>(null);
   const [workoutName, setWorkoutName] = useState('');
+  const [started, setStarted] = useState(false);
+  const [exercises, setExercises] = useState<LocalExercise[]>([]);
+  const [setInputs, setSetInputs] = useState<Record<number, { reps: string; weight: string }>>({});
   const [showTimer, setShowTimer] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerResults, setPickerResults] = useState<Exercise[]>([]);
-  const [setInputs, setSetInputs] = useState<Record<string, { reps: string; weight: string }>>({});
   const [saving, setSaving] = useState(false);
   const { token } = useAuth();
   const navigate = useNavigate();
-  const API = `${API_BASE}/api`;
 
   useEffect(() => {
     if (pickerSearch.length < 2) { setPickerResults([]); return; }
     const timeout = setTimeout(async () => {
-      const res = await fetch(`${API}/exercises?search=${pickerSearch}&limit=8`, {
+      const res = await fetch(`${API_BASE}/api/exercises?search=${pickerSearch}&limit=8`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -30,67 +43,60 @@ export default function ActiveWorkout() {
     return () => clearTimeout(timeout);
   }, [pickerSearch]);
 
-  async function startWorkout() {
-    const name = workoutName.trim() || `Workout ${new Date().toLocaleDateString()}`;
-    const res = await fetch(`${API}/workouts`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ name }),
-    });
-    const data = await res.json();
-    setWorkout(data);
-  }
-
-  async function addExercise(exercise: Exercise) {
-    if (!workout) return;
-    const res = await fetch(`${API}/workouts/${workout.id}/exercises`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ exerciseId: exercise.id }),
-    });
-    const newEntry = await res.json();
-    setWorkout(w => w ? { ...w, exercises: [...w.exercises, newEntry] } : w);
+  function addExercise(exercise: Exercise) {
+    setExercises(prev => [...prev, {
+      exerciseId: exercise.id,
+      name: exercise.name,
+      equipment: exercise.equipment,
+      primaryMuscles: exercise.primaryMuscles,
+      sets: [],
+    }]);
     setShowPicker(false);
     setPickerSearch('');
     setPickerResults([]);
   }
 
-  async function logSet(weId: string) {
-    if (!workout) return;
-    const input = setInputs[weId] || { reps: '', weight: '' };
+  function logSet(exerciseIndex: number) {
+    const input = setInputs[exerciseIndex] || { reps: '', weight: '' };
     if (!input.reps && !input.weight) return;
 
-    const res = await fetch(`${API}/workouts/${workout.id}/exercises/${weId}/sets`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ reps: input.reps || null, weight: input.weight || null }),
-    });
-    const newSet = await res.json();
-    setWorkout(w => {
-      if (!w) return w;
-      return {
-        ...w,
-        exercises: w.exercises.map(ex =>
-          ex.id === weId ? { ...ex, sets: [...ex.sets, newSet] } : ex
-        ),
-      };
-    });
-    setSetInputs(prev => ({ ...prev, [weId]: { reps: '', weight: '' } }));
+    setExercises(prev => prev.map((ex, idx) =>
+      idx === exerciseIndex
+        ? { ...ex, sets: [...ex.sets, { reps: input.reps, weight: input.weight }] }
+        : ex
+    ));
+    setSetInputs(prev => ({ ...prev, [exerciseIndex]: { reps: '', weight: '' } }));
     setShowTimer(true);
   }
 
   async function finishWorkout() {
-    if (!workout) return;
+    if (exercises.length === 0) return;
     setSaving(true);
-    await fetch(`${API}/workouts/${workout.id}/complete`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    setSaving(false);
-    navigate('/workout-log');
+    try {
+      const name = workoutName.trim() || `Workout ${new Date().toLocaleDateString()}`;
+      const res = await fetch(`${API_BASE}/api/workouts/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          name,
+          exercises: exercises.map(ex => ({
+            exerciseId: ex.exerciseId,
+            sets: ex.sets.map(set => ({
+              reps: set.reps || null,
+              weight: set.weight || null,
+            })),
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to save workout');
+      navigate('/workout-log');
+    } catch (err) {
+      console.error(err);
+      setSaving(false);
+    }
   }
 
-  if (!workout) {
+  if (!started) {
     return (
       <div className="min-h-screen bg-[#0f172a] flex items-center justify-center px-4">
         <div className="bg-[#1e293b] border border-[#334155] rounded-xl p-8 w-full max-w-sm text-center">
@@ -102,9 +108,9 @@ export default function ActiveWorkout() {
             onChange={e => setWorkoutName(e.target.value)}
             placeholder="e.g. Push Day, Leg Day..."
             className="w-full bg-[#0f172a] border border-[#334155] rounded-lg px-3 py-2 text-sm text-white placeholder-[#94a3b8] focus:outline-none focus:border-[#10b981] mb-4"
-            onKeyDown={e => e.key === 'Enter' && startWorkout()}
+            onKeyDown={e => e.key === 'Enter' && setStarted(true)}
           />
-          <button onClick={startWorkout}
+          <button onClick={() => setStarted(true)}
             className="w-full bg-[#10b981] text-white rounded-lg py-2.5 text-sm font-medium hover:bg-[#059669] transition-colors">
             Start Workout
           </button>
@@ -117,23 +123,27 @@ export default function ActiveWorkout() {
     <div className="max-w-2xl mx-auto px-6 py-8">
       <div className="flex justify-between items-start mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-white">{workout.name}</h1>
-          <p className="text-[#94a3b8] text-sm mt-1">{workout.exercises.length} exercise{workout.exercises.length !== 1 ? 's' : ''}</p>
+          <h1 className="text-2xl font-bold text-white">
+            {workoutName.trim() || 'New Workout'}
+          </h1>
+          <p className="text-[#94a3b8] text-sm mt-1">
+            {exercises.length} exercise{exercises.length !== 1 ? 's' : ''}
+          </p>
         </div>
-        <button onClick={finishWorkout} disabled={saving}
+        <button onClick={finishWorkout} disabled={saving || exercises.length === 0}
           className="bg-[#10b981] text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-[#059669] transition-colors disabled:opacity-50">
           {saving ? 'Saving...' : 'Finish Workout'}
         </button>
       </div>
 
       <div className="space-y-4 mb-6">
-        {workout.exercises.map((entry: WorkoutExerciseEntry) => (
-          <div key={entry.id} className="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
+        {exercises.map((entry, exerciseIndex) => (
+          <div key={exerciseIndex} className="bg-[#1e293b] border border-[#334155] rounded-xl p-5">
             <div className="flex justify-between items-start mb-4">
               <div>
-                <h3 className="text-white font-medium">{entry.exercise.name}</h3>
+                <h3 className="text-white font-medium">{entry.name}</h3>
                 <p className="text-[#94a3b8] text-xs mt-0.5">
-                  {entry.exercise.equipment || 'Bodyweight'} · {entry.exercise.primaryMuscles.join(', ')}
+                  {entry.equipment || 'Bodyweight'} · {entry.primaryMuscles.join(', ')}
                 </p>
               </div>
               <span className="text-xs text-[#94a3b8]">{entry.sets.length} sets</span>
@@ -144,10 +154,10 @@ export default function ActiveWorkout() {
                 <div className="grid grid-cols-3 text-xs text-[#64748b] mb-1 px-1">
                   <span>Set</span><span>Reps</span><span>Weight</span>
                 </div>
-                {entry.sets.map(set => (
-                  <div key={set.id} className="grid grid-cols-3 text-sm text-[#94a3b8] bg-black/20 rounded px-1 py-1.5 mb-1">
-                    <span className="text-white font-medium">{set.setNumber}</span>
-                    <span>{set.reps ?? '—'}</span>
+                {entry.sets.map((set, setIdx) => (
+                  <div key={setIdx} className="grid grid-cols-3 text-sm text-[#94a3b8] bg-black/20 rounded px-1 py-1.5 mb-1">
+                    <span className="text-white font-medium">{setIdx + 1}</span>
+                    <span>{set.reps || '—'}</span>
                     <span>{set.weight ? `${set.weight} kg` : '—'}</span>
                   </div>
                 ))}
@@ -158,24 +168,24 @@ export default function ActiveWorkout() {
               <input
                 type="number"
                 placeholder="Reps"
-                value={setInputs[entry.id]?.reps || ''}
+                value={setInputs[exerciseIndex]?.reps || ''}
                 onChange={e => setSetInputs(prev => ({
                   ...prev,
-                  [entry.id]: { ...prev[entry.id], reps: e.target.value }
+                  [exerciseIndex]: { ...prev[exerciseIndex], reps: e.target.value }
                 }))}
                 className="flex-1 bg-[#0f172a] border border-[#334155] rounded-lg px-3 py-2 text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#10b981]"
               />
               <input
                 type="number"
                 placeholder="kg"
-                value={setInputs[entry.id]?.weight || ''}
+                value={setInputs[exerciseIndex]?.weight || ''}
                 onChange={e => setSetInputs(prev => ({
                   ...prev,
-                  [entry.id]: { ...prev[entry.id], weight: e.target.value }
+                  [exerciseIndex]: { ...prev[exerciseIndex], weight: e.target.value }
                 }))}
                 className="flex-1 bg-[#0f172a] border border-[#334155] rounded-lg px-3 py-2 text-sm text-white placeholder-[#64748b] focus:outline-none focus:border-[#10b981]"
               />
-              <button onClick={() => logSet(entry.id)}
+              <button onClick={() => logSet(exerciseIndex)}
                 className="bg-[#10b981] text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-[#059669] transition-colors">
                 + Set
               </button>

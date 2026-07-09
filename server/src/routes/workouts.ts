@@ -20,6 +20,41 @@ router.post('/workouts', requireAuth, async (req: AuthRequest, res: Response) =>
   res.status(201).json(workout);
 });
 
+// POST /api/workouts/save — save entire workout in one request
+router.post('/workouts/save', requireAuth, async (req: AuthRequest, res: Response) => {
+  const { name, exercises } = req.body;
+  if (!name) return res.status(400).json({ error: 'Workout name required' });
+
+  const workout = await prisma.workout.create({
+    data: {
+      name,
+      userId: req.userId!,
+      completedAt: new Date(),
+      exercises: {
+        create: exercises.map((ex: any, idx: number) => ({
+          exerciseId: ex.exerciseId,
+          order: idx,
+          sets: {
+            create: ex.sets.map((set: any, setIdx: number) => ({
+              setNumber: setIdx + 1,
+              reps: set.reps ? parseInt(set.reps) : null,
+              weight: set.weight ? parseFloat(set.weight) : null,
+            })),
+          },
+        })),
+      },
+    },
+    include: {
+      exercises: {
+        include: { exercise: true, sets: true },
+        orderBy: { order: 'asc' },
+      },
+    },
+  });
+
+  res.status(201).json(workout);
+});
+
 // GET /api/workouts
 router.get('/workouts', requireAuth, async (req: AuthRequest, res: Response) => {
   const workouts = await prisma.workout.findMany({
