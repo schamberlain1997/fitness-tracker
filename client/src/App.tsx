@@ -1,42 +1,32 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
 import Header from "./components/Header";
 import Exercises from "./pages/Exercises";
 import WorkoutLog from "./pages/WorkoutLog";
 import LoginPage from "./pages/LoginPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import CreateExercise from './pages/CreateExercise';
-import ActiveWorkout from './pages/ActiveWorkout'
+import ActiveWorkout from './pages/ActiveWorkout';
 
+function ProtectedLayout() {
+  return (
+    <ProtectedRoute>
+      <Header />
+      <Outlet />
+    </ProtectedRoute>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/exercises/create" element={
-         <ProtectedRoute>
-          <Header />
-         <CreateExercise />
-        </ProtectedRoute>
-        } />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/" element={
-          <ProtectedRoute>
-            <Header />
-            <Exercises />
-          </ProtectedRoute>
-        } />
-        <Route path="/workout-log" element={
-          <ProtectedRoute>
-            <Header />
-            <WorkoutLog />
-          </ProtectedRoute>
-        } />
-        <Route path="/workout" element={
-         <ProtectedRoute>
-         <Header />
-         <ActiveWorkout />
-        </ProtectedRoute>
-      } />
+        <Route element={<ProtectedLayout />}>
+          <Route path="/" element={<Exercises />} />
+          <Route path="/workout" element={<ActiveWorkout />} />
+          <Route path="/workout-log" element={<WorkoutLog />} />
+          <Route path="/exercises/create" element={<CreateExercise />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );

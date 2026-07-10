@@ -8,18 +8,27 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
   const { login, register } = useAuth();
   const navigate = useNavigate();
+
+  function switchMode(m: 'login' | 'register') {
+    setMode(m);
+    setError('');
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
       if (mode === 'login') await login(email, password);
       else await register(name, email, password);
       navigate('/');
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'Something went wrong — please try again');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -32,7 +41,7 @@ export default function LoginPage() {
 
         <div className="flex gap-2 mb-6">
           {(['login', 'register'] as const).map(m => (
-            <button key={m} onClick={() => setMode(m)}
+            <button key={m} onClick={() => switchMode(m)}
               className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
                 mode === m
                   ? 'bg-[#10b981] text-white'
@@ -70,9 +79,12 @@ export default function LoginPage() {
               className="w-full bg-[#0f172a] border border-[#334155] rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#10b981]"
               required />
           </div>
-          <button type="submit"
-            className="w-full bg-[#10b981] text-white rounded-lg py-2.5 text-sm font-medium hover:bg-[#059669] transition-colors">
-            {mode === 'login' ? 'Sign in' : 'Create account'}
+          <button type="submit" disabled={loading}
+            className="w-full bg-[#10b981] text-white rounded-lg py-2.5 text-sm font-medium hover:bg-[#059669] transition-colors disabled:opacity-50">
+            {loading
+              ? mode === 'login' ? 'Signing in...' : 'Creating account...'
+              : mode === 'login' ? 'Sign in' : 'Create account'
+            }
           </button>
         </form>
       </div>
