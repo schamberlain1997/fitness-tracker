@@ -61,7 +61,10 @@ router.get('/workouts', requireAuth, async (req: AuthRequest, res: Response) => 
     where: { userId: req.userId! },
     include: {
       exercises: {
-        include: { exercise: { select: { name: true } }, sets: true },
+        include: {
+          exercise: { select: { name: true, equipment: true, primaryMuscles: true } },
+          sets: true,
+        },
         orderBy: { order: 'asc' },
       },
     },

@@ -9,6 +9,7 @@ export default function WorkoutLog() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [unit] = useState<'kg' | 'lbs'>(() => (localStorage.getItem('weightUnit') as 'kg' | 'lbs') || 'kg' );
   const { token } = useAuth();
   const navigate = useNavigate();
 
@@ -74,6 +75,15 @@ export default function WorkoutLog() {
                       Done
                     </span>
                   )}
+                  <button
+                   onClick={(e) => {
+                   e.stopPropagation();
+                   navigate('/workout', { state: { template: workout } });
+                     }}
+                   className="text-xs text-[#94a3b8] hover:text-[#10b981] border border-[#334155] hover:border-[#10b981] px-2 py-0.5 rounded-full transition-colors"
+                   >
+                    Repeat
+                  </button>
                   <span className="text-[#94a3b8] text-sm">{expanded === workout.id ? '▲' : '▼'}</span>
                 </div>
               </button>
@@ -95,7 +105,7 @@ export default function WorkoutLog() {
                               <div key={set.id} className="grid grid-cols-3 text-sm text-[#94a3b8] bg-black/20 rounded px-1 py-1.5">
                                 <span className="text-white">{set.setNumber}</span>
                                 <span>{set.reps ?? '—'}</span>
-                                <span>{set.weight ? `${set.weight} kg` : '—'}</span>
+                                <span>{set.weight ? `${set.weight} ${unit}` : '—'}</span>
                               </div>
                             ))}
                           </div>
